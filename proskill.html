@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ProSkill — Online Certification Platform (Single Page)</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--glass:rgba(255,255,255,0.03)}
+    *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{margin:0;background:linear-gradient(180deg,#041028 0%, #071426 60%);color:#e6eef6;min-height:100vh}
+    header{display:flex;align-items:center;justify-content:space-between;padding:18px 28px;background:linear-gradient(90deg, rgba(255,255,255,0.02), transparent);backdrop-filter:blur(6px)}
+    .brand{display:flex;align-items:center;gap:14px}
+    .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#06b6d4,#7c3aed);display:flex;align-items:center;justify-content:center;font-weight:700}
+    main{display:grid;grid-template-columns:320px 1fr;gap:20px;padding:22px}
+    nav.card, .panel.card{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.7)}
+    h2{margin:0 0 10px 0;font-size:18px}
+    .search{display:flex;gap:8px;margin-bottom:12px}
+    input[type=text]{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:var(--glass);color:inherit}
+    button{background:var(--accent);border:none;padding:10px 12px;border-radius:8px;color:#011221;cursor:pointer}
+    .course{display:flex;align-items:center;gap:12px;padding:12px;border-radius:10px;margin-bottom:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);cursor:pointer}
+    .muted{color:var(--muted);font-size:13px}
+    .panel{padding:20px}
+    .hero{display:flex;gap:18px;align-items:center}
+    .hero .info{flex:1}
+    .actions{display:flex;gap:8px;margin-top:12px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:18px}
+    .card-course{background:var(--glass);padding:14px;border-radius:12px}
+    .small{font-size:13px}
+    footer{padding:16px;text-align:center;color:var(--muted)}
+    .hidden{display:none}
+    .center{display:flex;align-items:center;justify-content:center}
+    /* quiz */
+    .question{margin-bottom:14px}
+    .option{padding:10px;border-radius:8px;margin:6px 0;border:1px solid rgba(255,255,255,0.03);cursor:pointer}
+    .option.selected{outline:2px solid rgba(6,182,212,0.18);background:rgba(6,182,212,0.04)}
+    /* certificate */
+    #certificateCanvas{width:100%;max-width:900px;border-radius:8px;background:white}
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit;padding:8px;border-radius:8px}
+    .toast{position:fixed;right:18px;bottom:18px;background:#0b1220;padding:10px 14px;border-radius:8px;border:1px solid rgba(255,255,255,0.03)}
+    /* responsive */
+    @media(max-width:900px){main{grid-template-columns:1fr;padding:14px}nav{order:2}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">PS</div>
+      <div>
+        <div style="font-weight:700">ProSkill</div>
+        <div class="muted small">Certification platform — single-file demo</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div class="muted small" id="userDisplay">Not signed in</div>
+      <button id="signBtn" class="btn-ghost">Sign In</button>
+    </div>
+  </header>
+
+  <main>
+    <nav class="card" id="leftNav">
+      <h2>Browse Courses</h2>
+      <div class="search">
+        <input id="search" placeholder="Search courses, e.g. JavaScript" />
+        <button id="addCourseBtn" title="Add demo course">＋</button>
+      </div>
+      <div id="courseList"></div>
+      <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:12px 0">
+      <h2>Your Progress</h2>
+      <div id="progressList" class="muted small">No progress yet.</div>
+    </nav>
+
+    <section class="panel" id="mainPanel">
+      <div class="hero">
+        <div class="info">
+          <h1 style="margin:0;letter-spacing:-0.3px">Welcome to ProSkill</h1>
+          <div class="muted">Learn, take validated quizzes, and download a certificate when you pass.</div>
+          <div class="actions">
+            <button id="viewAll">View All Courses</button>
+            <button id="myCerts" class="btn-ghost">My Certificates</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="contentArea">
+        <!-- dynamic content injected here -->
+      </div>
+
+    </section>
+  </main>
+
+  <footer>
+    Built with ❤️ — ProSkill demo · All data saved locally in your browser (localStorage)
+  </footer>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const DB_KEY = 'proskill_v1';
+    const DEFAULT_DB = {
+      users: [],
+      currentUserId: null,
+      courses: [],
+      enrollments: {}
+    };
+
+    function loadDB(){
+      try{
+        const raw = localStorage.getItem(DB_KEY);
+        if(!raw){localStorage.setItem(DB_KEY,JSON.stringify(DEFAULT_DB)); return structuredClone(DEFAULT_DB)}
+        return JSON.parse(raw);
+      }catch(e){console.error(e); localStorage.setItem(DB_KEY,JSON.stringify(DEFAULT_DB)); return structuredClone(DEFAULT_DB)}
+    }
+    function saveDB(db){ localStorage.setItem(DB_KEY,JSON.stringify(db)); }
+
+    let db = loadDB();
+
+    function uid(prefix='id'){return prefix+Math.random().toString(36).slice(2,9)}
+    function qs(sel){return document.querySelector(sel)}
+    function qsa(sel){return Array.from(document.querySelectorAll(sel))}
+    function showToast(msg, t=2500){const el=qs('#toast');el.textContent=msg;el.classList.remove('hidden');setTimeout(()=>el.classList.add('hidden'),t)}
+
+    function seedIfEmpty(){
+      if(db.courses.length) return;
+      const jsCourse = {
+        id:uid('course'),
+        title:'JavaScript: Fundamentals & Certification',
+        desc:'Core JavaScript concepts — variables, functions, DOM, ES6, async and more. Includes short quiz for certification.',
+        passingPercent:70,
+        quiz:[
+          {q:'Which of these is NOT a JavaScript data type?', options:['Undefined','Number','Float','Object'], answerIndex:2},
+          {q:'How do you create a function in JavaScript?', options:['function myFunc() {}','def myFunc():','fn myFunc {}','create function myFunc()'], answerIndex:0},
+          {q:'What does === check?', options:['Equality after type conversion','Strict equality (no type conversion)','Inequality','Assignment'], answerIndex:1},
+          {q:'Which method selects an element by id?', options:['getElementById','queryAll','#get','selectId'], answerIndex:0}
+        ]
+      };
+      const htmlCourse = {
+        id:uid('course'),
+        title:'HTML & CSS: Build Responsive Pages',
+        desc:'Practical HTML & CSS building blocks to make responsive pages and layouts.',
+        passingPercent:60,
+        quiz:[
+          {q:'Which tag contains the page title?', options:['<title>','<head>','<meta>','<header>'], answerIndex:0},
+          {q:'Which CSS property controls layout?', options:['layout','display','arrange','positioning'], answerIndex:1}
+        ]
+      };
+      db.courses.push(jsCourse, htmlCourse);
+      saveDB(db);
+    }
+
+    function renderCourseList(filter=''){
+      const container = qs('#courseList'); container.innerHTML='';
+      const list = db.courses.filter(c=>c.title.toLowerCase().includes(filter.toLowerCase())||c.desc.toLowerCase().includes(filter.toLowerCase()));
+      for(const c of list){
+        const div=document.createElement('div');div.className='course';div.innerHTML=`<div style="flex:1"><div style="font-weight:700">${c.title}</div><div class="muted small">${c.desc}</div></div><div class="muted small">Pass ${c.passingPercent}%</div>`;
+        div.onclick=()=>openCourse(c.id);
+        container.appendChild(div);
+      }
+      if(!list.length) container.innerHTML='<div class="muted small">No courses found.</div>'
+    }
+
+    function renderProgress(){
+      const el=qs('#progressList');
+      const uid=db.currentUserId;
+      if(!uid){el.innerHTML='Sign in to see progress.';return}
+      const enrolls=db.enrollments[uid]||{};
+      const keys=Object.keys(enrolls);
+      if(!keys.length){el.innerHTML='You haven\'t enrolled in any course yet.';return}
+      el.innerHTML='';
+      keys.forEach(cid=>{
+        const rec=enrolls[cid];
+        const course=db.courses.find(x=>x.id===cid);
+        const div=document.createElement('div');div.innerHTML=`<div style="font-weight:700">${course.title}</div><div class="muted small">Score: ${rec.score}% · ${rec.passed?'<strong style="color:#7ef4c6">Passed</strong>':'Failed'}</div>`;
+        el.appendChild(div);
+      })
+    }
+
+    function showHome(){
+      const area=qs('#contentArea');
+      area.innerHTML=`<div class="grid">${db.courses.map(c=>`<div class="card-course"><div><div style="font-weight:700">${c.title}</div><div class="muted small">${c.desc}</div><div style="margin-top:8px" class="small">Pass: ${c.passingPercent}%</div></div><div style="margin-top:10px"><button data-id="${c.id}">Open</button></div></div>`).join('')}</div>`;
+      qsa('button[data-id]').forEach(b=>b.onclick=()=>openCourse(b.dataset.id));
+    }
+
+    function openCourse(id){
+      const course=db.courses.find(c=>c.id===id); if(!course) return showToast('Course not found');
+      const area=qs('#contentArea');
+      area.innerHTML=`
+        <div>
+          <div style="flex:1">
+            <h2>${course.title}</h2>
+            <div class="muted">${course.desc}</div>
+            <div style="margin-top:12px"><button id="enrollBtn">Enroll & Take Quiz</button> <button id="previewQuiz" class="btn-ghost">Preview Quiz</button></div>
+          </div>
+        </div>
+        <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:18px 0">
+        <div id="courseDetails"></div>
+      `;
+      qs('#enrollBtn').onclick=()=>startQuiz(course.id);
+      qs('#previewQuiz').onclick=()=>previewQuiz(course.id);
+    }
+
+    function ensureSignedIn(){
+      if(!db.currentUserId){
+        const name = prompt('Enter your name to sign in (demo, saved locally):');
+        if(!name) return null;
+        const email = (prompt('Enter email (optional):')||'').trim();
+        const user={id:uid('user'),name,email};
+        db.users.push(user); db.currentUserId=user.id; saveDB(db); updateUserDisplay(); renderProgress(); showToast('Signed in as '+name);
+      }
+      return db.currentUserId;
+    }
+
+    function startQuiz(courseId){
+      const uid = ensureSignedIn(); if(!uid) return;
+      const course = db.courses.find(c=>c.id===courseId);
+      const area = qs('#contentArea');
+      let answers = new Array(course.quiz.length).fill(null);
+      let idx = 0;
+      function render(){
+        const q=course.quiz[idx];
+        area.innerHTML = `<div style="max-width:760px"><h2>${course.title} — Quiz</h2><div class="muted small">Question ${idx+1} of ${course.quiz.length}</div><div class="question"><div style="font-weight:700;margin-bottom:8px">${q.q}</div>${q.options.map((opt,i)=>`<div class="option ${answers[idx]===i? 'selected':''}" data-i="${i}">${opt}</div>`).join('')}</div><div style="display:flex;gap:8px"><button id="prev" class="btn-ghost">Prev</button><button id="next">Next</button><button id="submit" class="btn-ghost">Submit Quiz</button></div></div>`;
+        qsa('.option').forEach(o=>o.onclick=()=>{answers[idx]=Number(o.dataset.i); render();});
+        qs('#prev').onclick=()=>{ if(idx>0){idx--;render();} };
+        qs('#next').onclick=()=>{ if(idx<course.quiz.length-1){idx++;render();} };
+        qs('#submit').onclick=()=>{ if(answers.some(a=>a===null) && !confirm('Some questions are unanswered. Submit anyway?')) return; gradeQuiz(); };
+      }
+      function gradeQuiz(){
+        let correct=0; for(let i=0;i<course.quiz.length;i++) if(answers[i]===course.quiz[i].answerIndex) correct++;
+        const score = Math.round((correct/course.quiz.length)*100);
+        const passed = score>=course.passingPercent;
+        db.enrollments[db.currentUserId] = db.enrollments[db.currentUserId] || {};
+        db.enrollments[db.currentUserId][courseId] = {score,passed,date:new Date().toISOString()};
+        saveDB(db); renderProgress();
+        area.innerHTML = `<h2>Result — ${course.title}</h2><div class="muted small">Score: <strong>${score}%</strong> · ${passed?'<span style="color:#7ef4c6">Passed</span>':'<span style="color:#f87171">Failed</span>'}</div><div style="margin-top:12px">${passed?'<button id="getCert">Get Certificate</button>':''}<button id="backHome" class="btn-ghost">Back to Courses</button></div>`;
+        if(passed){qs('#getCert').onclick=()=>generateCertificate(course, db.users.find(u=>u.id===db.currentUserId), score);} 
+        qs('#backHome').onclick=()=>showHome();
+      }
+      render();
+    }
+
+    function previewQuiz(courseId){
+      const course=db.courses.find(c=>c.id===courseId);
+      const area=qs('#contentArea');
+      area.innerHTML = `<h2>Quiz Preview — ${course.title}</h2>${course.quiz.map((q,i)=>`<div style="margin-bottom:12px"><div style="font-weight:700">Q${i+1}. ${q.q}</div><div class="muted small">Options: ${q.options.join(' | ')}</div></div>`).join('')}<div style="margin-top:12px"><button id="back" class="btn-ghost">Back</button></div>`;
+      qs('#back').onclick=()=>openCourse(courseId);
+    }
+
+    function generateCertificate(course, user, score){
+      const w=1200, h=800; const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h
